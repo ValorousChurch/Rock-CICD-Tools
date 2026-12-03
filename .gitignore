@@ -6,3 +6,4 @@
 *.plugin
 *.nupkg
 *.zip
+.DS_Store
