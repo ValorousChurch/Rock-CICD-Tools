@@ -1,0 +1,8 @@
+/artifacts/
+/work/
+/testResults.xml
+/plugins.json
+/conflict-resolutions.json
+*.plugin
+*.nupkg
+*.zip

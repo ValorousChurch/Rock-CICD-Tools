@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "rockVersion": "19.8.1",
+  "plugins": [
+    {
+      "id": "example.shop-plugin",
+      "name": "Example Shop Plugin",
+      "enabled": true,
+      "desiredVersion": "1.1.0",
+      "shopPackageId": 101,
+      "chainEvidence": "Fictional example of an operator-verified Shop base package and update.",
+      "packages": [
+        {
+          "file": "101 - Example Shop Plugin/1001 - 1.0.0.plugin",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "versionLabel": "1.0.0",
+          "shopVersionId": 1001
+        },
+        {
+          "file": "101 - Example Shop Plugin/1011 - 1.1.0.plugin",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "versionLabel": "1.1.0",
+          "shopVersionId": 1011
+        }
+      ],
+      "exclusions": [
+        {
+          "path": "Plugins/Example/Diagnostics.txt",
+          "reason": "Illustrates excluding a file that is unnecessary for deployment."
+        }
+      ]
+    },
+    {
+      "id": "example.snapshot-plugin",
+      "name": "Example Snapshot Plugin",
+      "enabled": true,
+      "desiredVersion": "2.0.0",
+      "chainEvidence": "Fictional example of a development-tool build verified against its configured output paths.",
+      "packages": [
+        {
+          "file": "example-snapshot-plugin-2.0.0.plugin",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "versionLabel": "2.0.0"
+        }
+      ]
+    }
+  ]
+}

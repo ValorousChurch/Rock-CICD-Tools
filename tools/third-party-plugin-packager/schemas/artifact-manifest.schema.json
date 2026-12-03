@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["SchemaVersion", "ArtifactVersion", "BuildTimestamp", "RockVersion", "Tool", "InventorySha256", "ConflictResolutionsSha256", "Plugins", "Files", "Diagnostics"],
+  "properties": {
+    "SchemaVersion": { "const": 1 },
+    "ArtifactVersion": { "type": "string", "pattern": "^[0-9]{4}\\.(0[1-9]|1[0-2])\\.(0[1-9]|[12][0-9]|3[01])\\.[1-9][0-9]*$" },
+    "BuildTimestamp": { "type": "string", "format": "date-time" },
+    "RockVersion": { "type": "string" },
+    "Tool": {
+      "type": "object",
+      "required": ["Commit", "Inputs"],
+      "properties": {
+        "Commit": { "type": ["string", "null"] },
+        "Inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["Path", "Sha256"],
+            "properties": {
+              "Path": { "type": "string" },
+              "Sha256": { "$ref": "#/definitions/sha256" }
+            }
+          }
+        }
+      }
+    },
+    "InventorySha256": { "$ref": "#/definitions/sha256" },
+    "ConflictResolutionsSha256": { "$ref": "#/definitions/sha256" },
+    "Plugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Id", "Name", "Version", "Packages"],
+        "properties": {
+          "Id": { "type": "string" },
+          "Name": { "type": "string" },
+          "Version": { "type": "string" },
+          "Packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["File", "Version", "Sha256"],
+              "properties": {
+                "File": { "type": "string" },
+                "Version": { "type": "string" },
+                "Sha256": { "$ref": "#/definitions/sha256" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Path", "Size", "Sha256", "SelectedPlugin", "Owners"],
+        "properties": {
+          "Path": { "type": "string" },
+          "Size": { "type": "integer", "minimum": 0 },
+          "Sha256": { "$ref": "#/definitions/sha256" },
+          "SelectedPlugin": { "type": "string" },
+          "Owners": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["Plugin", "Version", "Source", "Sha256"],
+              "properties": {
+                "Plugin": { "type": "string" },
+                "Version": { "type": "string" },
+                "Source": { "type": "string" },
+                "Sha256": { "$ref": "#/definitions/sha256" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["Kind"],
+        "properties": { "Kind": { "type": "string" } }
+      }
+    }
+  },
+  "definitions": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "resolutions": [
+    {
+      "path": "Bin/Example.Shared.dll",
+      "selectedPlugin": "example.shop-plugin",
+      "reason": "Fictional example where staging confirmed that the selected file works with both plugins.",
+      "candidates": [
+        {
+          "plugin": "example.shop-plugin",
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        {
+          "plugin": "example.snapshot-plugin",
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      ]
+    }
+  ]
+}
