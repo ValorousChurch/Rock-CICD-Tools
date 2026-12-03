@@ -5,13 +5,34 @@ function Test-ProtectedBinPath {
 }
 
 function Read-ZipEntryText {
-    param([IO.Compression.ZipArchiveEntry] $Entry, [Text.Encoding] $Encoding = [Text.Encoding]::Latin1)
+    param(
+        [IO.Compression.ZipArchiveEntry] $Entry,
+        [Text.Encoding] $Encoding = [Text.Encoding]::Latin1,
+        [switch] $DetectByteOrderMark
+    )
 
     $stream = $Entry.Open()
     $buffer = [IO.MemoryStream]::new()
     try {
         $stream.CopyTo($buffer)
-        return $Encoding.GetString($buffer.ToArray())
+        $bytes = $buffer.ToArray()
+        $offset = 0
+        if ($DetectByteOrderMark) {
+            $prefix = [Convert]::ToHexString($bytes, 0, [Math]::Min(4, $bytes.Length))
+            # Check UTF-32 before UTF-16 because their little-endian markers overlap.
+            $markedEncoding = switch -Regex ($prefix) {
+                '^FFFE0000' { [Text.UTF32Encoding]::new($false, $true, $true); break }
+                '^0000FEFF' { [Text.UTF32Encoding]::new($true, $true, $true); break }
+                '^EFBBBF'   { [Text.UTF8Encoding]::new($true, $true); break }
+                '^FFFE'     { [Text.UnicodeEncoding]::new($false, $true, $true); break }
+                '^FEFF'     { [Text.UnicodeEncoding]::new($true, $true, $true); break }
+            }
+            if ($markedEncoding) {
+                $Encoding = $markedEncoding
+                $offset = $Encoding.GetPreamble().Length
+            }
+        }
+        return $Encoding.GetString($bytes, $offset, $bytes.Length - $offset)
     } finally {
         $buffer.Dispose()
         $stream.Dispose()
@@ -47,10 +68,11 @@ function Invoke-PackageReplay {
                         $Plugin.options.deleteListCodePage, [Text.EncoderFallback]::ExceptionFallback, [Text.DecoderFallback]::ExceptionFallback
                     )
                 }
-                $deleteList = Read-ZipEntryText $entry $encoding
+                $deleteList = Read-ZipEntryText $entry $encoding -DetectByteOrderMark
                 continue
             }
-            if ($path -cin 'install/run.sql', 'uninstall/run.sql', 'uninstall/deletefile.lst') {
+            if ($path -ceq 'install/run.sql' -or $path -ieq 'install/.version' -or
+                $path.StartsWith('uninstall/', [StringComparison]::OrdinalIgnoreCase)) {
                 $Diagnostics.Add(@{ Kind = 'InstallMetadata'; Plugin = $Plugin.id; Source = $packagePath; Path = $path })
                 if ($path -ceq 'install/run.sql' -and -not [string]::IsNullOrWhiteSpace((Read-ZipEntryText $entry))) {
                     $acted = $true
@@ -101,10 +123,7 @@ function Invoke-PackageReplay {
             $acted = $true
         }
 
-        if ($deleteList -cmatch '^\uFEFF|\r(?!\n)|(?<!\r)\n') {
-            throw 'Unsupported delete list byte-order marker or line endings for the Windows Rock installer.'
-        }
-        foreach ($target in $deleteList -split '\r\n') {
+        foreach ($target in $deleteList -split '\r\n|\n|\r') {
             if ([string]::IsNullOrWhiteSpace($target)) {
                 continue
             }

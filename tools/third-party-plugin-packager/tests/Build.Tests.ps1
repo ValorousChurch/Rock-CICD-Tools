@@ -11,7 +11,8 @@ BeforeAll {
         $package = Join-Path $source $Name
         $archive = [IO.Compression.ZipFile]::Open($package, 'Create')
         try {
-            foreach ($entryName in 'content/Plugins/example.txt', 'content/Bin/example.dll', 'uninstall/deletefile.lst') {
+            foreach ($entryName in 'content/Plugins/example.txt', 'content/Bin/example.dll',
+                'install/.version', 'uninstall/.version', 'uninstall/deletefile.lst', 'uninstall/nested/cleanup.txt') {
                 $entry = $archive.CreateEntry($entryName)
                 $writer = [IO.StreamWriter]::new($entry.Open())
                 try { $writer.Write($Text) } finally { $writer.Dispose() }
@@ -142,7 +143,7 @@ Describe 'Noninteractive packaging command' {
         @($report.Diagnostics | Where-Object Kind -eq UnresolvedConflict).Count | Should -Be 2
     }
 
-    It 'emits a deterministic website-root ZIP with a valid manifest and checksum' {
+    It 'emits a deterministic website-root ZIP with only deployable content and with a valid manifest and checksum' {
         $result = Complete-FixtureBuild (Start-FixtureBuild $output @('-Version', $version))
         $result.Code | Should -Be 0 -Because $result.Error
         $rebuildOutput = Join-Path $fixture 'rebuild'
