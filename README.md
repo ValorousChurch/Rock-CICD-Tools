@@ -1,0 +1,72 @@
+# Rock RMS CI/CD
+
+TeamCity builds the core Rock application on DevPC from its own checkouts. The pipeline packages the built `RockWeb` ASP.NET Web Site and retains the ZIP and provenance manifest as artifacts. An optional downstream job publishes the package and creates an Octopus release. Octopus deploys that release automatically to staging and promotes the same package to production manually.
+
+The initial Rock source is [ValorousChurch/Rock](https://github.com/ValorousChurch/Rock/tree/beta) on `beta`. Keep the tooling repo on `main`. The build uses the exact revisions TeamCity checks out. It exports the Rock Git tree into a new output directory before restore and compile, so uncommitted local changes and stale build outputs cannot enter the package. Rock needs no CI configuration changes.
+
+## DevPC prerequisites
+
+- TeamCity On-Premises with YAML Pipelines and an authorized self-hosted Windows agent. The checked-in YAML was validated against the published 2026.3 schema.
+- Visual Studio 2022 17.14 or later with **ASP.NET and web development**, the .NET Framework 4.7.2 targeting pack, and JavaScript project support. Use a full IDE installation with `devenv.com`. The Web Site is validated by the IDE build. Install the .NET 9 SDK for the solution’s SDK-style projects. Use `vswhere` to detect the installation and report missing tools.
+- Git for Windows, PowerShell 7.2 or later, NuGet CLI 6.14 or later, and Node.js 22 with npm 10, all accessible from the agent account’s PATH. The publishing job also requires the modern `octopus` CLI. The integration was checked against the 2.31.2 command references.
+- Run the Windows agent as a dedicated account with read/execute access to the tools and read/write access to its own checkout, temp, and artifact directories. Complete any Visual Studio first-run setup for that account. Allow access to the TeamCity server, configured Git and package feeds, and Octopus for publishing. The agent needs no access to staging or production servers. Keep the agent work directory separate from the interactive Visual Studio checkout.
+- Use a short agent work path and allow disk space for a Rock source export, per-run dependencies, Visual Studio outputs, and the package. Configure TeamCity artifact retention and reclaim old per-run scratch directories after completed builds. Allow at least 90 minutes for the first clean build before tuning the execution timeout.
+
+## Configure TeamCity
+
+1. Push the tooling repository to its Git host. In TeamCity, create a **Pipeline** from that repository and import the root `.teamcity.yml`. Keep its configuration in the repository and set the default branch to `refs/heads/main`.
+2. Create or reuse a TeamCity-managed Git VCS root with external ID `RockSource`. Set its fetch URL to `https://github.com/ValorousChurch/Rock.git`, its default branch to `refs/heads/beta`, and its checkout mode to agent-side Git. Add it under **Pipeline Settings → Repository** using that existing root. Keep the main repo on agent-side Git as well so the scripts can read both Git HEADs. Confirm the build job shows `main → cicd` and `RockSource → rock`. If the server assigns a different VCS root ID, use the server’s job YAML to confirm the repository key and update both references in `.teamcity.yml`.
+3. Limit each repository’s tracked branches to its own default branch. Remove any broad branch specification and disable pull-request tracking. Under **Auto-Run Pipeline → On New Changes**, enable the VCS trigger for the default branch of each repository. Use the TeamCity Git connection to register webhooks or use polling. If TeamCity exposes a single default-branch filter, scope it to the default branch and verify that a push to Rock `beta` queues the pipeline even when tooling `main` is unchanged. Confirm both repos are represented in the run’s Changes view. Use **Run** for an on-demand package.
+4. Apply [the parameter example](config/teamcity.parameters.example). Parameters inherited from the TeamCity project are sufficient. Keep `env.ROCK_CI_PUBLISH` absent or `false` until the acceptance run passes. Add `env.OCTOPUS_API_KEY` as a TeamCity **Password** parameter only when publication is ready. If using a pipeline secret, keep only its TeamCity-generated token in YAML. Limit access to parameter overrides and edits to the two trusted branches.
+5. Run a clean build and confirm the artifact tab contains the ZIP and `manifest.json`. Compare both SHA values with TeamCity’s checked-out revisions. Test an independent change in each repository on its configured branch before relying on automatic builds. Secondary-repository trigger behavior and artifact transfer need verification on this TeamCity instance.
+
+The compile and publish jobs are linked by a success dependency. The shared files contain only the ZIP and manifest. Per-run outputs use TeamCity’s unique numeric build ID, which also distinguishes runs with the same source revision. The publishing job checks the manifest and ZIP hash before contacting Octopus. [TeamCity pipeline setup](https://www.jetbrains.com/help/teamcity/code-first-workflows.html) · [Repository and trigger settings](https://www.jetbrains.com/help/teamcity/pipeline-settings.html) · [Job settings](https://www.jetbrains.com/help/teamcity/job-settings.html)
+
+## Build and package locally
+
+Run these commands from the tooling repo on Windows with a separate Rock checkout at the desired commit. Use a fresh output path for every build.
+
+```powershell
+.\scripts\invoke-build.ps1 -RockPath ..\RockCI -OutputPath .\artifacts\local-1
+```
+
+For separate compile and package steps, retain the output directory from the build.
+
+```powershell
+.\scripts\invoke-build.ps1 -RockPath ..\RockCI -OutputPath .\artifacts\local-2 -BuildOnly
+.\scripts\package.ps1 -BuildDirectory .\artifacts\local-2
+```
+
+The ZIP and manifest appear in the run’s `drop` directory. These commands require no Octopus installation or credentials. Package-only consumes the completed build record and its built Web Site. A completed package directory is immutable. Preserve the artifact or use a fresh build directory to produce a new one.
+
+The package is rooted at the Web Site and retains runtime Web Forms source, migrations, required assemblies, Roslyn, themes, and Obsidian assets. Packaging drops known development metadata and tokens the environment’s encryption keys in `web.config`. Only the example connection strings file ships. Octopus must provision the runtime connection strings file and substitute the tokens before starting IIS.
+
+## Version and provenance
+
+`Directory.Build.props` supplies the Rock application version. Package and release versions use `<RockMajor>.<RockMinor>.<TeamCityBuildId>`, for example `19.8.123`. TeamCity’s display build number is recorded independently and the Rock assembly version is left as built by Rock. Local builds use a prerelease version such as `19.8.0-local.e6196064f05b`. Use a package ID dedicated to this TeamCity server in the selected Octopus space so a second server cannot reuse the same number sequence.
+
+The manifest records both Git SHAs, source branch and URL, CI build number and URL, Rock application version, package version, build timestamp, and ZIP SHA-256. Octopus build information uses the Rock commit as the primary VCS revision and attaches its subject. Release notes include both revisions and the build provenance.
+
+## Configure Octopus and enable publication
+
+1. Configure the Octopus project deployment process to use the exact `OCTOPUS_PACKAGE_ID` from the built-in feed. Select an explicit `OCTOPUS_CHANNEL` tied to a lifecycle with **Staging** first and automatic, and **Production** next and manual. Staging must succeed before the release can progress. Disable any built-in package repository release trigger for this package. The CLI creates the release after package and metadata upload. [Octopus lifecycles](https://octopus.com/docs/releases/lifecycles) · [Package repository triggers](https://octopus.com/docs/deployment-process/releases/automatic-release-creation)
+2. Give a dedicated service account space access, `BuiltInFeedPush`, `BuildInformationPush`, and scoped `ReleaseCreate` with the project, channel, and feed view permissions needed by the CLI. Keep deployment permissions with the operators and Octopus lifecycle. Store the API key in TeamCity and never pass it as a command-line argument. [Octopus permissions](https://octopus.com/docs/security/users-and-teams/default-permissions)
+3. In the Octopus process, enable variable substitution in `web.config`. Configure sensitive environment-scoped values for `Rock.PasswordKey`, `Rock.DataEncryptionKey`, `Rock.AzureSignalRAccessKey`, `Rock.MachineValidationKey`, and `Rock.MachineDecryptionKey`. Preserve existing environment keys used to decrypt persisted Rock data. Provision `web.ConnectionStrings.config` from environment variables or restore it from protected persistent storage. Configure required environment settings, IIS, preservation of user files and plugins, database backups, migration precautions, health checks, and deployment notifications in Octopus.
+4. After the clean package passes validation and the lifecycle is confirmed, set `env.ROCK_CI_PUBLISH=true`. Use a separately authorized sandbox Octopus project for the first publishing test. Confirm the release selects the exact uploaded version, staging begins through the lifecycle, and production awaits manual promotion.
+
+For an explicitly authorized release from a retained TeamCity build, set the Octopus environment variables in the publishing shell and run the checked-in publisher against its downloaded artifact directory.
+
+```powershell
+.\scripts\publish-release.ps1 -DropDirectory .\downloaded-build-artifacts -Publish
+```
+
+A local prerelease cannot be uploaded by this script. Package and build information uploads reject existing versions. If a network error interrupts publication, check which records Octopus accepted before taking action. An authorized operator can complete the missing steps using the existing package after verifying its hash and provenance, or queue a new build with a new ID. [Package upload](https://octopus.com/docs/cli/octopus-package-upload) · [Build information upload](https://octopus.com/docs/cli/octopus-build-information-upload) · [Release creation](https://octopus.com/docs/cli/octopus-release-create)
+
+## Build evidence and upgrading
+
+- [AppVeyor build 62](https://ci.appveyor.com/project/MichaelAllen/rock/builds/55007437) used Node 22, NuGet restore, and Visual Studio’s Release solution build. It collected the populated `RockWeb` tree. Its separate plugin solution, deployment scripts, and legacy staging logic are outside the initial core build.
+- [Rock upstream CI](https://raw.githubusercontent.com/SparkDevNetwork/Rock/refs/heads/develop/.github/workflows/ci.yml) uses split C# and frontend jobs, Node 24, and `npm ci`. The deployment branch still uses its solution’s Web Site project and six frontend projects. The tooling restores frontend lockfiles then builds the solution once in Release, using Rock’s own copying targets and frontend pre/post-processing. The Website project maps to Debug within Rock’s Release solution at the inspected branch; packaging sets `compilation debug="false"` in the deployment copy. The current beta revision has no NuGet `packages.lock.json` files.
+- For upgrades, check `Rock.sln`, `Directory.Build.props`, `Directory.Build.targets`, package lockfiles, the Web Site configuration, and the frontend project outputs on the new deployment revision. Update [build defaults](config/build.defaults.psd1) and the package assertions with observed changes. Build from a fresh checkout before enabling publication.
+- If restore fails, validate the feeds in Rock’s `NuGet.config` and the agent account’s access. Check both `node --version` and `npm --version` under the agent account. npm 11 rejected the beta styles lockfile over its optional `fsevents` dependency in the macOS check, while npm 10 restored it and built `RockWeb/Styles/styles-v2/core.css`. If critical ZIP files are absent, compare the clean built Web Site against the expected output before changing a package assertion. If a job cannot find its sources, check the repository ID and checkout paths in the generated pipeline YAML.
+
+Run the fixture checks with `pwsh -NoProfile -File tests/smoke.ps1`. They cover package contents, ZIP integrity, deployment configuration tokenization, the opt-in gate, and failure propagation with a fake CLI. A clean Windows build and a TeamCity-to-Octopus acceptance run remain required before rollout.
