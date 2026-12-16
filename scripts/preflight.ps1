@@ -27,7 +27,11 @@ function Get-WindowsBuildTools {
         throw "Expected Node.js $($BuildDefaults.NodeMajor).x; found $nodeVersion."
     }
     $npm = Get-Executable 'npm.cmd'
-    Write-Host "Visual Studio at $installation. Node $nodeVersion. npm $(Invoke-Native $npm @('--version'))."
+    $npmVersion = Invoke-Native $npm @('--version')
+    if ($npmVersion -notmatch "^$($BuildDefaults.NpmMajor)\.") {
+        throw "Expected npm $($BuildDefaults.NpmMajor).x for the checked-in Rock lockfiles; found $npmVersion."
+    }
+    Write-Host "Visual Studio at $installation. Node $nodeVersion. npm $npmVersion."
     @{
         MSBuild = $msbuild
         Devenv = $devenv

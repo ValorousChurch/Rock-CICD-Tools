@@ -3,6 +3,7 @@
     RockBranch = 'beta'
     PackageId = 'RockWeb'
     NodeMajor = 22
+    NpmMajor = 10
     DotNetSdkMajor = 9
     MinimumVisualStudio = '17.14'
     FrontendProjects = @(
