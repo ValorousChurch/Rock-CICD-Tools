@@ -55,13 +55,6 @@ jobs:
         name: Publish when enabled
         script-content: |-
           pwsh.exe -NoLogo -NoProfile -NonInteractive -Command "if ($env:ROCK_CI_RUN_TESTS -ne 'true') { Write-Host 'Automatic Octopus publication requires the test suites to run.' } elseif ($env:ROCK_CI_PUBLISH -eq 'true') { & './cicd/scripts/publish-release.ps1' -DropDirectory 'artifacts/teamcity-drop' -Publish } else { Write-Host 'Octopus publication is disabled.' }"
-secrets:
-  env.OCTOPUS_API_KEY: credentialsJSON:b403c94a-f8d5-46c5-9a4d-aac050ab043c
 parameters:
   env.ROCK_CI_RUN_TESTS: 'true'
   env.ROCK_CI_PUBLISH: 'false'
-  env.OCTOPUS_URL: https://valorous.octopus.app
-  env.OCTOPUS_SPACE: Default
-  env.OCTOPUS_PROJECT: RockRMS
-  env.OCTOPUS_CHANNEL: Default
-  env.OCTOPUS_PACKAGE_ID: RockWeb
