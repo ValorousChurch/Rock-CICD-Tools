@@ -167,7 +167,8 @@ if [ "$1" = "$ROCK_TEST_OCTOPUS_FAIL" ]; then exit 23; fi
 
     $env:ROCK_TEST_OCTOPUS_FAIL = ''
     Clear-Content -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG
-    & $publishScript -DropDirectory $drop -Publish
+    $retainedPublisher = Join-Path $root 'scripts/publish-teamcity-build.ps1'
+    & $retainedPublisher -DropDirectory $run
     $commands = @(Get-Content $env:ROCK_TEST_OCTOPUS_LOG)
     if ($commands.Count -ne 3 -or $commands[0] -notmatch '^package upload .*--overwrite-mode fail' -or
         $commands[1] -notmatch '^build-information upload .*--version 19\.8\.123' -or
@@ -176,7 +177,7 @@ if [ "$1" = "$ROCK_TEST_OCTOPUS_FAIL" ]; then exit 23; fi
 
     Clear-Content -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG
     Add-Content -LiteralPath $zipPath -Value 'tamper'
-    Assert-Throws { & $publishScript -DropDirectory $drop -Publish } 'SHA-256'
+    Assert-Throws { & $retainedPublisher -DropDirectory $run } 'SHA-256'
     if (Get-Content $env:ROCK_TEST_OCTOPUS_LOG) { throw 'The CLI ran with a corrupt package.' }
 
     $checkout = New-RunDirectory (Join-Path $run 'teamcity-checkout')

@@ -6,9 +6,6 @@ dependencies:
       enforce-revisions-synchronisation: false
       on-failed-dependency: cancel
       on-incomplete-dependency: cancel
-parameters:
-  # Use the buildTypeId of the BuildRock job on this TeamCity server.
-  env.ROCK_CI_BUILD_TYPE_ID: RockPipeline_BuildRock
 jobs:
   PublishRetainedRock:
     name: Publish retained Rock package to Octopus
@@ -30,10 +27,6 @@ jobs:
           artifact-rules: |-
             +:**/manifest.json => retained-rock
             +:**/RockWeb.*.zip => retained-rock
-    parameters:
-      env.ROCK_CI_TEAMCITY_URL: '%teamcity.serverUrl%'
-      env.ROCK_CI_TEAMCITY_USER: '%system.teamcity.auth.userId%'
-      env.ROCK_CI_TEAMCITY_PASSWORD: '%system.teamcity.auth.password%'
     steps:
       - type: script
         name: Publish the promoted TeamCity build
