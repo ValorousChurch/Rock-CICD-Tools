@@ -29,3 +29,16 @@ if (!$buildId) { throw 'TeamCity did not provide a numeric job build ID in its b
 $output = Join-Path (Split-Path -Parent $drop) $buildId
 & "$PSScriptRoot/invoke-build.ps1" -RockPath rock -OutputPath $output -BuildId $buildId -RockBranch $env:ROCK_CI_SOURCE_BRANCH
 [IO.Directory]::Move((Join-Path $output 'drop'), $drop)
+
+try {
+    & "$PSScriptRoot/invoke-rock-tests.ps1" -BuildDirectory $output -ResultsDirectory (Join-Path $drop 'test-results')
+}
+catch {
+    # Publish the completed package even when the test gate fails the job.
+    Write-Host "##teamcity[publishArtifacts 'artifacts/teamcity-drop/*.zip']"
+    Write-Host "##teamcity[publishArtifacts 'artifacts/teamcity-drop/manifest.json']"
+    if (Test-Path -LiteralPath (Join-Path $drop 'test-results')) {
+        Write-Host "##teamcity[publishArtifacts 'artifacts/teamcity-drop/test-results/*']"
+    }
+    throw
+}

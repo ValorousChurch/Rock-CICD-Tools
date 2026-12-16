@@ -1,7 +1,7 @@
 version: 1
 jobs:
   BuildRock:
-    name: Build and package Rock RMS
+    name: Build, package, and test Rock RMS
     allow-reuse: false
     runs-on:
       self-hosted:
@@ -20,12 +20,18 @@ jobs:
       env.ROCK_CI_SOURCE_BRANCH: master
     steps:
       - type: script
-        name: Restore, build, and create ZIP
+        name: Build ZIP and run Rock and Obsidian tests
         script-content: |-
           pwsh.exe -NoLogo -NoProfile -NonInteractive -File cicd/scripts/invoke-teamcity-build.ps1
     files-publication:
-      - path: artifacts/teamcity-drop/*
+      - path: artifacts/teamcity-drop/*.zip
         share-with-jobs: true
+        publish-artifact: true
+      - path: artifacts/teamcity-drop/manifest.json
+        share-with-jobs: true
+        publish-artifact: true
+      - path: artifacts/teamcity-drop/test-results/*
+        share-with-jobs: false
         publish-artifact: true
   PublishRock:
     name: Publish release to Octopus

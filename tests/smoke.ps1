@@ -189,7 +189,17 @@ $drop = Join-Path $OutputPath 'drop'
 [IO.Directory]::CreateDirectory($drop) | Out-Null
 @{ BuildId = $BuildId; RockPath = $RockPath; RockBranch = $RockBranch } | ConvertTo-Json |
     Set-Content -LiteralPath (Join-Path $drop 'manifest.json')
+Set-Content -LiteralPath (Join-Path $drop "RockWeb.19.8.$BuildId.zip") -Value "fixture package $BuildId"
 '@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'invoke-build.ps1')
+    @'
+param($BuildDirectory, $ResultsDirectory)
+if (!(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $ResultsDirectory) 'manifest.json'))) {
+    throw 'Fixture tests started before the package was staged.'
+}
+[IO.Directory]::CreateDirectory($ResultsDirectory) | Out-Null
+Set-Content -LiteralPath (Join-Path $ResultsDirectory 'Rock.Tests.trx') -Value 'fixture report'
+if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.' }
+'@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'invoke-rock-tests.ps1')
     $teamcityScript = Join-Path $fixtureScripts 'invoke-teamcity-build.ps1'
     $env:TEAMCITY_BUILD_PROPERTIES_FILE = Join-Path $checkout 'build.properties'
     $env:ROCK_CI_SOURCE_BRANCH = 'master'
@@ -211,6 +221,11 @@ $drop = Join-Path $OutputPath 'drop'
         $env:BUILD_URL = 'https://teamcity.example.com/buildConfiguration/Rock_BuildRock/103?buildTab=log'
         Assert-Throws { & $teamcityScript } 'Fixture compilation failed'
         if (Test-Path -LiteralPath 'artifacts/teamcity-drop') { throw 'A failed TeamCity build left a stale handoff.' }
+        $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=104'
+        Assert-Throws { & $teamcityScript } 'Fixture test failure'
+        foreach ($artifact in @($sharedManifest, 'artifacts/teamcity-drop/RockWeb.19.8.104.zip', 'artifacts/teamcity-drop/test-results/Rock.Tests.trx')) {
+            if (!(Test-Path -LiteralPath $artifact -PathType Leaf)) { throw "The failed test gate lost $artifact." }
+        }
         $env:BUILD_URL = ''
         Assert-Throws { & $teamcityScript } 'did not provide a numeric job build ID'
     }
