@@ -73,8 +73,12 @@ try {
         # The Rock .esproj files point NpmInstallCheck to this stamp.
         New-Item -ItemType File -Path (Join-Path $project 'node_modules/.install.stamp') -Force | Out-Null
     }
-    Write-Host 'Building the Release solution and validating the ASP.NET Web Site.'
-    Invoke-Native $tools.Devenv @('Rock.sln', '/Build', 'Release|Any CPU')
+    Write-Host 'Building the Release solution with MSBuild and validating the ASP.NET Web Site.'
+    # The Release solution maps RockWeb to Debug. Command-line MSBuild selects the Web Site configuration separately.
+    Invoke-Native $tools.MSBuild @(
+        'Rock.sln', '/t:Build', '/p:Configuration=Release', '/p:Platform=Any CPU',
+        '/p:AspNetConfiguration=Debug', '/nr:false'
+    )
 }
 finally {
     Pop-Location
