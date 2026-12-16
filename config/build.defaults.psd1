@@ -2,7 +2,7 @@
     RockRepository = 'https://github.com/ValorousChurch/Rock'
     RockBranch = 'master'
     PackageId = 'RockWeb'
-    NodeMajor = 22
+    NodeMajor = 24
     NpmMajor = 10
     DotNetSdkMajor = 9
     MinimumVisualStudio = '17.14'
