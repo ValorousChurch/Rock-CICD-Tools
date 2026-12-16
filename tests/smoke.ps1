@@ -130,6 +130,15 @@ if [ "$1" = "$ROCK_TEST_OCTOPUS_FAIL" ]; then exit 23; fi
     $env:OCTOPUS_PROJECT = 'Fixture'
     $env:OCTOPUS_CHANNEL = 'Fixture'
 
+    $manifestPath = Join-Path $drop 'manifest.json'
+    $originalManifest = Get-Content -LiteralPath $manifestPath -Raw
+    $otherBranch = $originalManifest | ConvertFrom-Json
+    $otherBranch.RockBranch = 'beta'
+    $otherBranch | ConvertTo-Json | Set-Content -LiteralPath $manifestPath
+    Assert-Throws { & $publishScript -DropDirectory $drop -Publish } 'does not match the configured deployment source'
+    if (Test-Path -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG) { throw 'The CLI ran for a beta build.' }
+    Set-Content -LiteralPath $manifestPath -Value $originalManifest -NoNewline
+
     $env:ROCK_TEST_OCTOPUS_FAIL = 'package'
     Assert-Throws { & $publishScript -DropDirectory $drop -Publish } 'exited with code 23'
     if (@(Get-Content $env:ROCK_TEST_OCTOPUS_LOG).Count -ne 1) { throw 'Publication continued after the upload failed.' }

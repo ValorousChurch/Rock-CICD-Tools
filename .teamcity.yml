@@ -18,7 +18,7 @@ jobs:
           path: rock
     parameters:
       env.ROCK_CI_BUILD_ID: '%system.teamcity.build.id%'
-      env.ROCK_CI_SOURCE_BRANCH: beta
+      env.ROCK_CI_SOURCE_BRANCH: master
     steps:
       - type: script
         name: Restore, build, and create ZIP

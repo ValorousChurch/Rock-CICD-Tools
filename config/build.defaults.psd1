@@ -1,6 +1,6 @@
 @{
     RockRepository = 'https://github.com/ValorousChurch/Rock'
-    RockBranch = 'beta'
+    RockBranch = 'master'
     PackageId = 'RockWeb'
     NodeMajor = 22
     NpmMajor = 10
