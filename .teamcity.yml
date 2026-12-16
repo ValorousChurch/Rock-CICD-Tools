@@ -17,15 +17,14 @@ jobs:
           enabled: true
           path: rock
     parameters:
-      env.ROCK_CI_BUILD_ID: '%system.teamcity.build.id%'
       env.ROCK_CI_SOURCE_BRANCH: master
     steps:
       - type: script
         name: Restore, build, and create ZIP
         script-content: |-
-          pwsh.exe -NoLogo -NoProfile -NonInteractive -File cicd/scripts/invoke-build.ps1 -RockPath rock -OutputPath artifacts/%env.ROCK_CI_BUILD_ID% -BuildId %env.ROCK_CI_BUILD_ID% -RockBranch %env.ROCK_CI_SOURCE_BRANCH%
+          pwsh.exe -NoLogo -NoProfile -NonInteractive -File cicd/scripts/invoke-teamcity-build.ps1
     files-publication:
-      - path: artifacts/%env.ROCK_CI_BUILD_ID%/drop/*
+      - path: artifacts/teamcity-drop/*
         share-with-jobs: true
         publish-artifact: true
   PublishRock:
@@ -45,13 +44,11 @@ jobs:
           path: cicd
       - RockSource:
           enabled: false
-    parameters:
-      env.ROCK_CI_BUILD_ID: '%job.BuildRock.env.ROCK_CI_BUILD_ID%'
     steps:
       - type: script
         name: Publish when enabled
         script-content: |-
-          pwsh.exe -NoLogo -NoProfile -NonInteractive -Command "if ($env:ROCK_CI_PUBLISH -eq 'true') { & './cicd/scripts/publish-release.ps1' -DropDirectory ('artifacts/' + $env:ROCK_CI_BUILD_ID + '/drop') -Publish } else { Write-Host 'Octopus publication is disabled.' }"
+          pwsh.exe -NoLogo -NoProfile -NonInteractive -Command "if ($env:ROCK_CI_PUBLISH -eq 'true') { & './cicd/scripts/publish-release.ps1' -DropDirectory 'artifacts/teamcity-drop' -Publish } else { Write-Host 'Octopus publication is disabled.' }"
 secrets:
   env.OCTOPUS_API_KEY: credentialsJSON:b403c94a-f8d5-46c5-9a4d-aac050ab043c
 parameters:

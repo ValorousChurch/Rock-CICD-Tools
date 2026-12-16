@@ -14,7 +14,8 @@ function Assert-Throws {
 
 $originalEnvironment = @{}
 foreach ($name in @('PATH', 'OCTOPUS_URL', 'OCTOPUS_API_KEY', 'OCTOPUS_SPACE', 'OCTOPUS_PROJECT',
-    'OCTOPUS_CHANNEL', 'ROCK_TEST_OCTOPUS_LOG', 'ROCK_TEST_OCTOPUS_FAIL')) {
+    'OCTOPUS_CHANNEL', 'ROCK_TEST_OCTOPUS_LOG', 'ROCK_TEST_OCTOPUS_FAIL',
+    'TEAMCITY_BUILD_PROPERTIES_FILE', 'BUILD_URL', 'ROCK_CI_SOURCE_BRANCH')) {
     $originalEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $temp = Join-Path ([IO.Path]::GetTempPath()) "rock-test-$([guid]::NewGuid().ToString('N'))"
@@ -177,6 +178,45 @@ if [ "$1" = "$ROCK_TEST_OCTOPUS_FAIL" ]; then exit 23; fi
     Add-Content -LiteralPath $zipPath -Value 'tamper'
     Assert-Throws { & $publishScript -DropDirectory $drop -Publish } 'SHA-256'
     if (Get-Content $env:ROCK_TEST_OCTOPUS_LOG) { throw 'The CLI ran with a corrupt package.' }
+
+    $checkout = New-RunDirectory (Join-Path $run 'teamcity-checkout')
+    $fixtureScripts = New-RunDirectory (Join-Path $checkout 'cicd/scripts')
+    Copy-Item -LiteralPath (Join-Path $root 'scripts/invoke-teamcity-build.ps1') -Destination $fixtureScripts
+    @'
+param($RockPath, $OutputPath, $BuildId, $RockBranch)
+if ($BuildId -eq '103') { throw 'Fixture compilation failed.' }
+$drop = Join-Path $OutputPath 'drop'
+[IO.Directory]::CreateDirectory($drop) | Out-Null
+@{ BuildId = $BuildId; RockPath = $RockPath; RockBranch = $RockBranch } | ConvertTo-Json |
+    Set-Content -LiteralPath (Join-Path $drop 'manifest.json')
+'@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'invoke-build.ps1')
+    $teamcityScript = Join-Path $fixtureScripts 'invoke-teamcity-build.ps1'
+    $env:TEAMCITY_BUILD_PROPERTIES_FILE = Join-Path $checkout 'build.properties'
+    $env:ROCK_CI_SOURCE_BRANCH = 'master'
+    Push-Location -LiteralPath $checkout
+    try {
+        Set-Content -LiteralPath $env:TEAMCITY_BUILD_PROPERTIES_FILE -Value 'teamcity.build.id=101'
+        $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=102&tab=buildLog'
+        & $teamcityScript
+        $sharedManifest = 'artifacts/teamcity-drop/manifest.json'
+        $job = Get-Content -LiteralPath $sharedManifest -Raw | ConvertFrom-Json
+        if ($job.BuildId -cne '101' -or $job.RockPath -cne 'rock' -or $job.RockBranch -cne 'master') {
+            throw 'The TeamCity job did not stage the expected build from the properties file.'
+        }
+        Remove-Item -LiteralPath $env:TEAMCITY_BUILD_PROPERTIES_FILE
+        & $teamcityScript
+        if ((Get-Content -LiteralPath $sharedManifest -Raw | ConvertFrom-Json).BuildId -cne '102') {
+            throw 'The TeamCity job did not replace the handoff using BUILD_URL.'
+        }
+        $env:BUILD_URL = 'https://teamcity.example.com/buildConfiguration/Rock_BuildRock/103?buildTab=log'
+        Assert-Throws { & $teamcityScript } 'Fixture compilation failed'
+        if (Test-Path -LiteralPath 'artifacts/teamcity-drop') { throw 'A failed TeamCity build left a stale handoff.' }
+        $env:BUILD_URL = ''
+        Assert-Throws { & $teamcityScript } 'did not provide a numeric job build ID'
+    }
+    finally {
+        Pop-Location
+    }
 
     Write-Host 'Rock CI/CD smoke checks passed.'
 }
