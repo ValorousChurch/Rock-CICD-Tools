@@ -64,6 +64,26 @@ The manifest records both Git SHAs, source branch and URL, CI build number and U
 | ASP.NET machine validation key | `/configuration/system.web/machineKey/@validationKey` |
 | ASP.NET machine decryption key | `/configuration/system.web/machineKey/@decryptionKey` |
 
+### Publish a successful retained build from TeamCity
+
+Create a classic **Deployment** build configuration named **Publish retained Rock build** in the same TeamCity project as the Rock pipeline. For a project that uses Kotlin DSL, add [the build type](config/PublishRetainedRock.kt) to the project's DSL sources, replace the three placeholder IDs, and register it with `buildType(PublishRetainedRock)`. To configure it in the TeamCity UI, use the settings below. Keep the configuration manual and attach the CI/CD repository on the trusted branch containing the publishing scripts. [TeamCity deployment configurations](https://www.jetbrains.com/help/teamcity/deploy-build.html)
+
+1. Under **Dependencies**, add an **artifact dependency** on the Rock pipeline. Set **Get artifacts from** to **Build with specified build number** and use `select-a-build` as the default. This makes an uncustomized run fail to resolve artifacts. Enable **Clean destination paths before downloading artifacts**. Leave snapshot dependencies empty so TeamCity only downloads existing artifacts. Use these artifact rules for the `RockWeb` package. [TeamCity artifact dependencies](https://www.jetbrains.com/help/teamcity/artifact-dependencies.html)
+
+   ```text
+   +:**/manifest.json => retained-rock
+   +:**/RockWeb.*.zip => retained-rock
+   ```
+
+2. Set `env.ROCK_CI_BUILD_TYPE_ID` to the configuration ID of the **BuildRock** job, which is the `buildTypeId` returned by `/app/rest/builds/id:<job-build-id>`. Set `env.ROCK_CI_TEAMCITY_URL` to `%teamcity.serverUrl%`, `env.ROCK_CI_TEAMCITY_USER` to `%system.teamcity.auth.userId%`, and `env.ROCK_CI_TEAMCITY_PASSWORD` to `%system.teamcity.auth.password%`. The script uses those temporary credentials over HTTPS to verify that **BuildRock** finished successfully. [TeamCity build authentication](https://www.jetbrains.com/help/teamcity/rest/teamcity-rest-api-documentation.html#Authentication)
+3. Supply `env.OCTOPUS_URL`, `env.OCTOPUS_SPACE`, `env.OCTOPUS_PROJECT`, and `env.OCTOPUS_CHANNEL` as TeamCity parameters, and `env.OCTOPUS_API_KEY` as a Password parameter. These can be inherited from the project. Add a **Command Line** step with the following command and require a Windows agent.
+
+   ```bat
+   pwsh.exe -NoLogo -NoProfile -NonInteractive -File scripts/publish-teamcity-build.ps1 -DropDirectory retained-rock
+   ```
+
+To publish, open the menu next to **Deploy**, choose **Run Custom Build → Dependencies**, and pick the successful Rock pipeline run from the artifact dependency dropdown. TeamCity downloads the selected run's ZIP and manifest. The publisher verifies the package hash and creates a release at the original version without recompiling or rerunning tests. The release follows the Octopus lifecycle, including automatic staging when enabled. [Selecting an artifact version in TeamCity](https://teamcity-support.jetbrains.com/hc/en-us/community/posts/9766309204242-Manual-operation-action-on-artifacts-of-a-build)
+
 ### Publish a retained build after a test exception
 
 An authorized operator can publish a single retained package when a test failure is confirmed to be a false negative. Open the failed `BuildRock` job, review its test reports, and record the failing test and the reason for the exception in a comment on that TeamCity build. Download its ZIP and `manifest.json` into the same directory. Use the tooling revision recorded in `CicdCommit`, set the Octopus environment variables in the publishing shell, and run the publisher against that directory.
