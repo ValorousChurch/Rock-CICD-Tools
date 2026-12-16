@@ -94,8 +94,24 @@ try {
         }
         $reader = [IO.StreamReader]::new($zip.GetEntry('web.config').Open())
         try { $webConfig = $reader.ReadToEnd() } finally { $reader.Dispose() }
-        if ($webConfig -match 'fixture-secret' -or $webConfig -notmatch 'debug="false"' -or
-            !$webConfig.Contains('#{Rock.MachineValidationKey}')) { throw 'The web.config deployment template is incorrect.' }
+        if ($webConfig -match 'fixture-secret|#\{' -or $webConfig -notmatch 'debug="false"') {
+            throw 'The web.config deployment template is incorrect.'
+        }
+        [xml]$packagedConfig = $webConfig
+        $placeholderPaths = @(
+            "/configuration/appSettings/add[@key='PasswordKey']/@value"
+            "/configuration/appSettings/add[@key='DataEncryptionKey']/@value"
+            "/configuration/appSettings/add[@key='AzureSignalRAccessKey']/@value"
+            '/configuration/system.web/machineKey/@validationKey'
+            '/configuration/system.web/machineKey/@decryptionKey'
+        )
+        foreach ($path in $placeholderPaths) {
+            $attribute = $packagedConfig.SelectSingleNode($path)
+            if (!$attribute -or $attribute.Value -cne '') { throw "Expected an empty web.config attribute at $path." }
+        }
+        if ((Get-Content -LiteralPath (Join-Path $web 'web.config') -Raw) -notmatch 'value="fixture-secret"') {
+            throw 'Packaging modified the source web.config.'
+        }
     }
     finally {
         $zip.Dispose()

@@ -66,11 +66,12 @@ try {
     foreach ($key in @('PasswordKey', 'DataEncryptionKey', 'AzureSignalRAccessKey')) {
         $setting = $xml.SelectSingleNode("/configuration/appSettings/add[@key='$key']")
         if (!$setting) { throw "Rock app setting $key is missing. Review the deployment configuration template." }
-        $setting.SetAttribute('value', "#{Rock.$key}")
+        $setting.SetAttribute('value', '')
     }
     $machineKey = $xml.SelectSingleNode('/configuration/system.web/machineKey')
-    $machineKey.SetAttribute('validationKey', '#{Rock.MachineValidationKey}')
-    $machineKey.SetAttribute('decryptionKey', '#{Rock.MachineDecryptionKey}')
+    if (!$machineKey) { throw 'Rock machineKey is missing. Review the deployment configuration template.' }
+    $machineKey.SetAttribute('validationKey', '')
+    $machineKey.SetAttribute('decryptionKey', '')
     $xml.Save($webConfig)
 
     $handoff = New-Item -ItemType Directory -Path (Join-Path $staging 'drop')
