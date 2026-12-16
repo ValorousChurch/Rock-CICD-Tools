@@ -22,6 +22,8 @@ The Rock source is [ValorousChurch/Rock](https://github.com/ValorousChurch/Rock/
 
 The compile and publish jobs are linked by a success dependency. The build step reads TeamCity’s numeric build ID at runtime from `TEAMCITY_BUILD_PROPERTIES_FILE` or `BUILD_URL` and uses it for the per-run scratch directory and package version. The build step clears the previous handoff and stages a new ZIP and manifest in `artifacts/teamcity-drop` after packaging. It then runs `Rock.Tests` against the compiled Release binaries and runs Obsidian Jest with the restored npm dependencies from the same source export. A failed suite or a missing or empty report fails `BuildRock` and blocks `PublishRock`. The failed job publishes the staged package, manifest, and any test reports for review. The publishing job checks the manifest and ZIP hash before contacting Octopus. [TeamCity build parameters](https://www.jetbrains.com/help/teamcity/predefined-build-parameters.html) · [Job settings](https://www.jetbrains.com/help/teamcity/job-settings.html) · [Artifact service messages](https://www.jetbrains.com/help/teamcity/service-messages.html#Publishing+Artifacts+While+Build+is+in+Progress)
 
+The pipeline parameter `env.ROCK_CI_RUN_TESTS` defaults to `true` and runs both suites. Set it to `false` for a package-only TeamCity run. That run retains the ZIP and manifest and skips both the tests and automatic Octopus publishing.
+
 ## Build and package locally
 
 Run these commands from the tooling repo on Windows with a separate Rock checkout at the desired commit. Use a fresh output path for every build.

@@ -15,7 +15,7 @@ function Assert-Throws {
 $originalEnvironment = @{}
 foreach ($name in @('PATH', 'OCTOPUS_URL', 'OCTOPUS_API_KEY', 'OCTOPUS_SPACE', 'OCTOPUS_PROJECT',
     'OCTOPUS_CHANNEL', 'ROCK_TEST_OCTOPUS_LOG', 'ROCK_TEST_OCTOPUS_FAIL',
-    'TEAMCITY_BUILD_PROPERTIES_FILE', 'BUILD_URL', 'ROCK_CI_SOURCE_BRANCH')) {
+    'TEAMCITY_BUILD_PROPERTIES_FILE', 'BUILD_URL', 'ROCK_CI_SOURCE_BRANCH', 'ROCK_CI_RUN_TESTS')) {
     $originalEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $temp = Join-Path ([IO.Path]::GetTempPath()) "rock-test-$([guid]::NewGuid().ToString('N'))"
@@ -203,6 +203,7 @@ if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.
     $teamcityScript = Join-Path $fixtureScripts 'invoke-teamcity-build.ps1'
     $env:TEAMCITY_BUILD_PROPERTIES_FILE = Join-Path $checkout 'build.properties'
     $env:ROCK_CI_SOURCE_BRANCH = 'master'
+    $env:ROCK_CI_RUN_TESTS = $null
     Push-Location -LiteralPath $checkout
     try {
         Set-Content -LiteralPath $env:TEAMCITY_BUILD_PROPERTIES_FILE -Value 'teamcity.build.id=101'
@@ -212,6 +213,9 @@ if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.
         $job = Get-Content -LiteralPath $sharedManifest -Raw | ConvertFrom-Json
         if ($job.BuildId -cne '101' -or $job.RockPath -cne 'rock' -or $job.RockBranch -cne 'master') {
             throw 'The TeamCity job did not stage the expected build from the properties file.'
+        }
+        if (!(Test-Path -LiteralPath 'artifacts/teamcity-drop/test-results/Rock.Tests.trx')) {
+            throw 'The default TeamCity build did not run tests.'
         }
         Remove-Item -LiteralPath $env:TEAMCITY_BUILD_PROPERTIES_FILE
         & $teamcityScript
@@ -226,6 +230,16 @@ if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.
         foreach ($artifact in @($sharedManifest, 'artifacts/teamcity-drop/RockWeb.19.8.104.zip', 'artifacts/teamcity-drop/test-results/Rock.Tests.trx')) {
             if (!(Test-Path -LiteralPath $artifact -PathType Leaf)) { throw "The failed test gate lost $artifact." }
         }
+        $env:ROCK_CI_RUN_TESTS = 'false'
+        $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=105'
+        & $teamcityScript
+        if (!(Test-Path -LiteralPath 'artifacts/teamcity-drop/RockWeb.19.8.105.zip') -or
+            !(Test-Path -LiteralPath $sharedManifest) -or (Test-Path -LiteralPath 'artifacts/teamcity-drop/test-results')) {
+            throw 'The package-only run did not retain its package and manifest or left test results.'
+        }
+        $env:ROCK_CI_RUN_TESTS = 'tru'
+        Assert-Throws { & $teamcityScript } 'Set ROCK_CI_RUN_TESTS to true or false.'
+        $env:ROCK_CI_RUN_TESTS = 'true'
         $env:BUILD_URL = ''
         Assert-Throws { & $teamcityScript } 'did not provide a numeric job build ID'
     }

@@ -7,6 +7,11 @@ if (Test-Path -LiteralPath $drop) {
     Remove-Item -LiteralPath $drop -Recurse -Force
 }
 
+$runTests = $env:ROCK_CI_RUN_TESTS
+if ($runTests -and $runTests -notin @('true', 'false')) {
+    throw 'Set ROCK_CI_RUN_TESTS to true or false.'
+}
+
 # Agent build properties become available when the runner starts, and omit the system. prefix.
 $buildId = $null
 if ($env:TEAMCITY_BUILD_PROPERTIES_FILE -and (Test-Path -LiteralPath $env:TEAMCITY_BUILD_PROPERTIES_FILE -PathType Leaf)) {
@@ -29,6 +34,11 @@ if (!$buildId) { throw 'TeamCity did not provide a numeric job build ID in its b
 $output = Join-Path (Split-Path -Parent $drop) $buildId
 & "$PSScriptRoot/invoke-build.ps1" -RockPath rock -OutputPath $output -BuildId $buildId -RockBranch $env:ROCK_CI_SOURCE_BRANCH
 [IO.Directory]::Move((Join-Path $output 'drop'), $drop)
+
+if ($runTests -eq 'false') {
+    Write-Host 'Skipping Rock and Obsidian tests because ROCK_CI_RUN_TESTS is false.'
+    return
+}
 
 try {
     & "$PSScriptRoot/invoke-rock-tests.ps1" -BuildDirectory $output -ResultsDirectory (Join-Path $drop 'test-results')

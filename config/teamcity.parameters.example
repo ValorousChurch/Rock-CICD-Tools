@@ -1,4 +1,5 @@
 # Add these as project parameters, or add publication-only settings to the publishing job.
+env.ROCK_CI_RUN_TESTS=true
 env.ROCK_CI_PUBLISH=false
 env.OCTOPUS_URL=https://octopus.example.com
 env.OCTOPUS_SPACE=Your space name
