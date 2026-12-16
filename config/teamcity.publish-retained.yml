@@ -1,0 +1,41 @@
+version: 1
+dependencies:
+  # Use the TeamCity ID of the upstream Rock pipeline in both dependency declarations.
+  - RockPipeline:
+      reuse: successful
+      enforce-revisions-synchronisation: false
+      on-failed-dependency: cancel
+      on-incomplete-dependency: cancel
+parameters:
+  # Use the buildTypeId of the BuildRock job on this TeamCity server.
+  env.ROCK_CI_BUILD_TYPE_ID: RockPipeline_BuildRock
+jobs:
+  PublishRetainedRock:
+    name: Publish retained Rock package to Octopus
+    allow-reuse: false
+    runs-on:
+      self-hosted:
+        - requirement: starts-with
+          name: Windows
+          parameter: teamcity.agent.jvm.os.name
+          value: Windows
+    repositories:
+      - main:
+          enabled: true
+          path: cicd
+    download-artifacts:
+      - RockPipeline:
+          from: dependency
+          clean-destination: true
+          artifact-rules: |-
+            +:**/manifest.json => retained-rock
+            +:**/RockWeb.*.zip => retained-rock
+    parameters:
+      env.ROCK_CI_TEAMCITY_URL: '%teamcity.serverUrl%'
+      env.ROCK_CI_TEAMCITY_USER: '%system.teamcity.auth.userId%'
+      env.ROCK_CI_TEAMCITY_PASSWORD: '%system.teamcity.auth.password%'
+    steps:
+      - type: script
+        name: Publish the promoted TeamCity build
+        script-content: |-
+          pwsh.exe -NoLogo -NoProfile -NonInteractive -File cicd/scripts/publish-teamcity-build.ps1 -DropDirectory retained-rock
