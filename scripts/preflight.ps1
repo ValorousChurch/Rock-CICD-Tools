@@ -18,7 +18,7 @@ function Get-WindowsBuildTools {
 
     $dotnet = Get-Executable 'dotnet.exe'
     $sdks = Invoke-Native $dotnet @('--list-sdks')
-    if ($sdks -notmatch "^$($BuildDefaults.DotNetSdkMajor)\.") {
+    if (!($sdks -match "^$($BuildDefaults.DotNetSdkMajor)\.")) {
         throw "Install .NET SDK $($BuildDefaults.DotNetSdkMajor).x for the Rock solution."
     }
     $node = Get-Executable 'node.exe'

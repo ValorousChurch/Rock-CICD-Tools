@@ -19,7 +19,7 @@ $required = @(
     'Obsidian/obsidian-core.js', 'Obsidian/obsidian-vendor.js',
     'Obsidian/obsidian-vendor.min.css', 'Obsidian/Utility.js',
     'Scripts/Rock/realtime.js', 'Scripts/Rock/Monaco/monaco.js',
-    'Scripts/Rock/UI/structuredcontenteditor/editor.js'
+    'Scripts/Rock/UI/structuredcontenteditor/editor.js', 'Styles/styles-v2/core.css'
 )
 foreach ($file in $required) {
     $item = Get-Item -LiteralPath (Join-Path $web $file) -ErrorAction SilentlyContinue
@@ -31,11 +31,6 @@ foreach ($directory in @('Obsidian/Blocks', 'Obsidian/Reporting')) {
         throw "No generated JavaScript found under $directory."
     }
 }
-
-# The styles compiler writes over parts of the Web Site tree. Check its generated v2 stylesheet.
-$styles = Get-ChildItem -LiteralPath (Join-Path $web 'Styles') -File -Filter '*.css' -Recurse |
-    Where-Object { $_.Length -gt 0 -and $_.DirectoryName -match '[/\\]styles-v2($|[/\\])' } | Select-Object -First 1
-if (!$styles) { throw 'No generated v2 CSS found under RockWeb/Styles/styles-v2.' }
 
 $drop = Join-Path $run 'drop'
 if (Test-Path -LiteralPath $drop) { throw "Build already has a packaged output at $drop." }

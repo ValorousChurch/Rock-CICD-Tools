@@ -1,0 +1,59 @@
+version: 1
+jobs:
+  BuildRock:
+    name: Build and package Rock RMS
+    allow-reuse: false
+    runs-on:
+      self-hosted:
+        - requirement: starts-with
+          name: Windows
+          parameter: teamcity.agent.jvm.os.name
+          value: Windows
+    repositories:
+      - main:
+          enabled: true
+          path: cicd
+      - RockSource:
+          enabled: true
+          path: rock
+    parameters:
+      env.ROCK_CI_BUILD_ID: '%system.teamcity.build.id%'
+      env.ROCK_CI_SOURCE_BRANCH: beta
+    steps:
+      - type: script
+        name: Restore, build, and create ZIP
+        script-content: >-
+          pwsh.exe -NoLogo -NoProfile -NonInteractive -File cicd/scripts/invoke-build.ps1
+          -RockPath rock -OutputPath artifacts/%env.ROCK_CI_BUILD_ID%
+          -BuildId %env.ROCK_CI_BUILD_ID% -RockBranch %env.ROCK_CI_SOURCE_BRANCH%
+    files-publication:
+      - path: 'artifacts/%env.ROCK_CI_BUILD_ID%/drop/*'
+        share-with-jobs: true
+        publish-artifact: true
+  PublishRock:
+    name: Publish release to Octopus
+    allow-reuse: false
+    runs-on:
+      self-hosted:
+        - requirement: starts-with
+          name: Windows
+          parameter: teamcity.agent.jvm.os.name
+          value: Windows
+    dependencies:
+      - BuildRock
+    repositories:
+      - main:
+          enabled: true
+          path: cicd
+      - RockSource:
+          enabled: false
+    parameters:
+      env.ROCK_CI_BUILD_ID: '%job.BuildRock.env.ROCK_CI_BUILD_ID%'
+    steps:
+      - type: script
+        name: Publish when enabled
+        script-content: >-
+          pwsh.exe -NoLogo -NoProfile -NonInteractive -Command
+          "if ($env:ROCK_CI_PUBLISH -eq 'true') {
+          & './cicd/scripts/publish-release.ps1' -DropDirectory ('artifacts/' + $env:ROCK_CI_BUILD_ID + '/drop') -Publish
+          } else { Write-Host 'Octopus publication is disabled.' }"

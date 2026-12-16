@@ -1,0 +1,8 @@
+# Add these as project parameters, or add publication-only settings to the publishing job.
+env.ROCK_CI_PUBLISH=false
+env.OCTOPUS_URL=https://octopus.example.com
+env.OCTOPUS_SPACE=Your space name
+env.OCTOPUS_PROJECT=Your Rock project
+env.OCTOPUS_CHANNEL=Your staging-to-production channel
+env.OCTOPUS_PACKAGE_ID=RockWeb
+# Create env.OCTOPUS_API_KEY as a Password parameter in TeamCity.
