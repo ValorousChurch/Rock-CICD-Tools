@@ -62,9 +62,15 @@ $env:CI = 'true'
 $env:NODE_OPTIONS = '--max-old-space-size=8192'
 Push-Location -LiteralPath $source
 try {
-    Write-Host 'Restoring NuGet dependencies for Rock.sln and the RockWeb Web Site.'
+    Write-Host 'Restoring NuGet dependencies for Rock.sln.'
     Invoke-Native $tools.NuGet @(
         'restore', 'Rock.sln', '-MSBuildPath', (Split-Path -Parent $tools.MSBuild),
+        '-ConfigFile', 'NuGet.config', '-NonInteractive', '-Verbosity', 'quiet'
+    )
+    # RockWeb's Bin/*.refresh files resolve assemblies from the solution's packages directory.
+    Write-Host 'Restoring RockWeb packages.config dependencies into the solution packages directory.'
+    Invoke-Native $tools.NuGet @(
+        'restore', 'RockWeb/packages.config', '-PackagesDirectory', (Join-Path $source 'packages'),
         '-ConfigFile', 'NuGet.config', '-NonInteractive', '-Verbosity', 'quiet'
     )
     foreach ($project in $BuildDefaults.FrontendProjects) {
