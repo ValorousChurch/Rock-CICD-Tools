@@ -27,8 +27,13 @@ $manifest = Get-Content -LiteralPath (Join-Path $drop 'manifest.json') -Raw | Co
 Assert-PackageId $manifest.PackageId
 $application = $manifest.ApplicationVersion -split '\.'
 if ($manifest.BuildId -notmatch '^[1-9][0-9]*$' -or $application.Count -lt 3 -or
-    $manifest.PackageVersion -notmatch '^[0-9]+\.[0-9]+\.[1-9][0-9]*$' -or
-    $manifest.PackageVersion -cne "$($application[0]).$($application[1]).$($manifest.BuildId)") {
+    $manifest.PackageVersion -notmatch '^[0-9]+\.[0-9]+\.(?:[0-9]+\.)?[1-9][0-9]*$') {
+    throw 'Publication requires a numeric CI build ID and a stable package version.'
+}
+$expectedVersion = Get-RockPackageVersion -ApplicationVersion $manifest.ApplicationVersion -BuildId $manifest.BuildId
+# Retained packages must be published with the version embedded in their original filename.
+$legacyVersion = "$($application[0]).$($application[1]).$($manifest.BuildId)"
+if ($manifest.PackageVersion -cne $expectedVersion -and $manifest.PackageVersion -cne $legacyVersion) {
     throw 'Publication requires a numeric CI build ID and a stable package version.'
 }
 if ($manifest.RockBranch -cne $BuildDefaults.RockBranch -or $manifest.RockRepository -cne $BuildDefaults.RockRepository) {

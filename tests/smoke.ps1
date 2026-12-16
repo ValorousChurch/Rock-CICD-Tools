@@ -44,6 +44,10 @@ try {
     '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"><PropertyGroup><Version>19.8.1</Version></PropertyGroup></Project>' |
         Set-Content -LiteralPath (Join-Path $source 'Directory.Build.props')
     if ((Get-RockVersion $source) -cne '19.8.1') { throw 'Application version was not read from MSBuild metadata.' }
+    if ((Get-RockPackageVersion -ApplicationVersion '19.9.0' -BuildId '42') -cne '19.9.0.42' -or
+        (Get-RockPackageVersion -ApplicationVersion '19.8.1-beta.2' -RockCommit ('a' * 40)) -cne '19.8.1-local.aaaaaaaaaaaa') {
+        throw 'Package version did not preserve the Rock patch version.'
+    }
     @'
 <configuration>
   <connectionStrings configSource="web.ConnectionStrings.config" />
@@ -66,7 +70,7 @@ try {
         CicdCommit = 'b' * 40
         ApplicationVersion = '19.8.1'
         PackageId = 'RockWeb'
-        PackageVersion = '19.8.123'
+        PackageVersion = '19.8.1.123'
         BuildId = '123'
         BuildNumber = '42'
         BuildUrl = 'https://teamcity.example.com/viewLog.html?buildId=123'
@@ -83,7 +87,7 @@ try {
     Assert-Throws { & $packageScript -BuildDirectory $run } 'already has a packaged output'
 
     $drop = Join-Path $run 'drop'
-    $zipPath = Join-Path $drop 'RockWeb.19.8.123.zip'
+    $zipPath = Join-Path $drop 'RockWeb.19.8.1.123.zip'
     $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
         foreach ($entry in @('Default.aspx', 'Bin/Rock.Migrations.dll', 'Obsidian/Blocks/block.js',
@@ -154,6 +158,12 @@ if [ "$1" = "$ROCK_TEST_OCTOPUS_FAIL" ]; then exit 23; fi
     $otherBranch | ConvertTo-Json | Set-Content -LiteralPath $manifestPath
     Assert-Throws { & $publishScript -DropDirectory $drop -Publish } 'does not match the configured deployment source'
     if (Test-Path -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG) { throw 'The CLI ran for a beta build.' }
+
+    $wrongPatch = $originalManifest | ConvertFrom-Json
+    $wrongPatch.PackageVersion = '19.8.0.123'
+    $wrongPatch | ConvertTo-Json | Set-Content -LiteralPath $manifestPath
+    Assert-Throws { & $publishScript -DropDirectory $drop -Publish } 'stable package version'
+    if (Test-Path -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG) { throw 'The CLI ran for a package with the wrong patch version.' }
     Set-Content -LiteralPath $manifestPath -Value $originalManifest -NoNewline
 
     $env:ROCK_TEST_OCTOPUS_FAIL = 'package'
@@ -171,13 +181,27 @@ if [ "$1" = "$ROCK_TEST_OCTOPUS_FAIL" ]; then exit 23; fi
     & $retainedPublisher -DropDirectory $run
     $commands = @(Get-Content $env:ROCK_TEST_OCTOPUS_LOG)
     if ($commands.Count -ne 3 -or $commands[0] -notmatch '^package upload .*--overwrite-mode fail' -or
-        $commands[1] -notmatch '^build-information upload .*--version 19\.8\.123' -or
-        $commands[2] -notmatch '^release create .*--package RockWeb:19\.8\.123' -or
+        $commands[1] -notmatch '^build-information upload .*--version 19\.8\.1\.123 ' -or
+        $commands[2] -notmatch '^release create .*--version 19\.8\.1\.123 --package RockWeb:19\.8\.1\.123 ' -or
         ($commands -join ' ') -match 'fixture-api-key|release deploy') { throw 'Unexpected Octopus command sequence.' }
 
     Clear-Content -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG
+    $legacyDrop = New-RunDirectory (Join-Path $run 'legacy-drop')
+    $legacyManifest = $originalManifest | ConvertFrom-Json
+    $legacyManifest.PackageVersion = '19.8.123'
+    $legacyManifest.PackageFile = 'RockWeb.19.8.123.zip'
+    $legacyZip = Join-Path $legacyDrop $legacyManifest.PackageFile
+    Copy-Item -LiteralPath $zipPath -Destination $legacyZip
+    $legacyManifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $legacyDrop 'manifest.json')
+    & $retainedPublisher -DropDirectory $legacyDrop
+    $commands = @(Get-Content $env:ROCK_TEST_OCTOPUS_LOG)
+    if ($commands.Count -ne 3 -or $commands[2] -notmatch '^release create .*--version 19\.8\.123 --package RockWeb:19\.8\.123 ') {
+        throw 'The retained package did not publish under its original version.'
+    }
+
+    Clear-Content -LiteralPath $env:ROCK_TEST_OCTOPUS_LOG
     Add-Content -LiteralPath $zipPath -Value 'tamper'
-    Assert-Throws { & $retainedPublisher -DropDirectory $run } 'SHA-256'
+    Assert-Throws { & $retainedPublisher -DropDirectory $drop } 'SHA-256'
     if (Get-Content $env:ROCK_TEST_OCTOPUS_LOG) { throw 'The CLI ran with a corrupt package.' }
 
     $checkout = New-RunDirectory (Join-Path $run 'teamcity-checkout')
@@ -190,7 +214,7 @@ $drop = Join-Path $OutputPath 'drop'
 [IO.Directory]::CreateDirectory($drop) | Out-Null
 @{ BuildId = $BuildId; RockPath = $RockPath; RockBranch = $RockBranch } | ConvertTo-Json |
     Set-Content -LiteralPath (Join-Path $drop 'manifest.json')
-Set-Content -LiteralPath (Join-Path $drop "RockWeb.19.8.$BuildId.zip") -Value "fixture package $BuildId"
+Set-Content -LiteralPath (Join-Path $drop "RockWeb.19.8.1.$BuildId.zip") -Value "fixture package $BuildId"
 '@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'invoke-build.ps1')
     @'
 param($BuildDirectory, $ResultsDirectory)
@@ -228,13 +252,13 @@ if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.
         if (Test-Path -LiteralPath 'artifacts/teamcity-drop') { throw 'A failed TeamCity build left a stale handoff.' }
         $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=104'
         Assert-Throws { & $teamcityScript } 'Fixture test failure'
-        foreach ($artifact in @($sharedManifest, 'artifacts/teamcity-drop/RockWeb.19.8.104.zip', 'artifacts/teamcity-drop/test-results/Rock.Tests.trx')) {
+        foreach ($artifact in @($sharedManifest, 'artifacts/teamcity-drop/RockWeb.19.8.1.104.zip', 'artifacts/teamcity-drop/test-results/Rock.Tests.trx')) {
             if (!(Test-Path -LiteralPath $artifact -PathType Leaf)) { throw "The failed test gate lost $artifact." }
         }
         $env:ROCK_CI_RUN_TESTS = 'false'
         $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=105'
         & $teamcityScript
-        if (!(Test-Path -LiteralPath 'artifacts/teamcity-drop/RockWeb.19.8.105.zip') -or
+        if (!(Test-Path -LiteralPath 'artifacts/teamcity-drop/RockWeb.19.8.1.105.zip') -or
             !(Test-Path -LiteralPath $sharedManifest) -or (Test-Path -LiteralPath 'artifacts/teamcity-drop/test-results')) {
             throw 'The package-only run did not retain its package and manifest or left test results.'
         }

@@ -42,9 +42,7 @@ Invoke-Native $git @('-C', $rock, 'archive', '--format=zip', "--output=$archive"
 [IO.Compression.ZipFile]::ExtractToDirectory($archive, $source)
 Remove-Item -LiteralPath $archive
 $applicationVersion = Get-RockVersion $source
-$versionParts = $applicationVersion.Split('.')
-$prefix = "$($versionParts[0]).$($versionParts[1])"
-$version = if ($BuildId) { "$prefix.$BuildId" } else { "$prefix.0-local.$($rockHead.Substring(0, 12))" }
+$version = Get-RockPackageVersion -ApplicationVersion $applicationVersion -BuildId $BuildId -RockCommit $rockHead
 
 $solution = Join-Path $source 'Rock.sln'
 $frontend = @(Select-String -LiteralPath $solution -Pattern '^Project\(.*?", "([^"]+\.esproj)",' |

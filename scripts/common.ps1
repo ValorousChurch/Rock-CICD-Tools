@@ -38,6 +38,13 @@ function Get-RockVersion {
     $versions[0].InnerText
 }
 
+function Get-RockPackageVersion {
+    param([string]$ApplicationVersion, [string]$BuildId, [string]$RockCommit)
+    $versionCore = ($ApplicationVersion -split '-', 2)[0]
+    if ($BuildId) { return "$versionCore.$BuildId" }
+    "$versionCore-local.$($RockCommit.Substring(0, 12))"
+}
+
 function Assert-PackageId {
     param([string]$PackageId)
     if ($PackageId -notmatch '^[a-zA-Z0-9]+(?:[._-][a-zA-Z0-9]+)*$' -or $PackageId.Length -gt 100) {

@@ -6,7 +6,7 @@ param([Parameter(Mandatory)][string]$BuildDirectory)
 $run = (Resolve-Path -LiteralPath $BuildDirectory).Path
 $build = Get-Content -LiteralPath (Join-Path $run 'build.json') -Raw | ConvertFrom-Json
 Assert-PackageId $build.PackageId
-if ($build.PackageVersion -notmatch '^[0-9]+\.[0-9]+\.(?:[1-9][0-9]*|0-local\.[a-f0-9]{12})$') {
+if ($build.PackageVersion -notmatch '^[0-9]+\.[0-9]+\.(?:[1-9][0-9]*|[0-9]+(?:\.[1-9][0-9]*|-local\.[a-f0-9]{12}))$') {
     throw 'The build record contains an invalid package version.'
 }
 $web = Join-Path $run 'source/RockWeb'

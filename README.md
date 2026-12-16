@@ -45,7 +45,9 @@ The package is rooted at the Web Site and retains runtime Web Forms source, migr
 
 ## Version and provenance
 
-`Directory.Build.props` supplies the Rock application version. Package and release versions use `<RockMajor>.<RockMinor>.<TeamCityBuildId>`, for example `19.8.123`. TeamCity’s display build number is recorded independently and the Rock assembly version is left as built by Rock. Local builds use a prerelease version such as `19.8.0-local.e6196064f05b`. Use a package ID dedicated to this TeamCity server in the selected Octopus space so a second server cannot reuse the same number sequence.
+`Directory.Build.props` supplies the Rock application version. Package and release versions use `<RockMajor>.<RockMinor>.<RockPatch>.<TeamCityBuildId>`, for example `19.9.0.42`. TeamCity’s display build number is recorded independently and the Rock assembly version comes from the Rock build. Local builds use a prerelease version such as `19.9.0-local.e6196064f05b`. Use a package ID dedicated to this TeamCity server in the selected Octopus space so a second server cannot reuse the same number sequence.
+
+Retained packages publish under their original versions. Octopus sorts by patch before build ID, so a package such as `19.9.42` from the previous scheme sorts above `19.9.0.42`. The publisher supplies the exact package version when creating a release. [Octopus versioning](https://octopus.com/docs/packaging-applications/create-packages/versioning/)
 
 The manifest records both Git SHAs, source branch and URL, CI build number and URL, Rock application version, package version, build timestamp, and ZIP SHA-256. Octopus build information uses the Rock commit as the primary VCS revision and attaches its subject. Release notes include both revisions and the build provenance.
 
