@@ -6,6 +6,46 @@ param(
 )
 . "$PSScriptRoot/common.ps1"
 
+function Write-ObsidianJUnitReport {
+    param($Jest, [string]$Project, [string]$Path)
+
+    $writer = [Xml.XmlWriter]::Create($Path)
+    try {
+        $writer.WriteStartElement('testsuites')
+        foreach ($suite in $Jest.testResults) {
+            $suiteName = 'Obsidian/' + [IO.Path]::GetRelativePath($Project, $suite.name).Replace('\', '/')
+            $writer.WriteStartElement('testsuite')
+            $writer.WriteAttributeString('name', $suiteName)
+            foreach ($test in $suite.assertionResults) {
+                $writer.WriteStartElement('testcase')
+                $writer.WriteAttributeString('classname', $suiteName)
+                $writer.WriteAttributeString('name', $test.fullName)
+                $writer.WriteAttributeString('time', [Xml.XmlConvert]::ToString([double]$test.duration / 1000))
+                if ($test.status -eq 'failed') {
+                    $details = ($test.failureMessages -join "`n") -replace '\x1B\[[0-?]*[ -/]*[@-~]', ''
+                    $writer.WriteElementString('failure', $details)
+                }
+                elseif ($test.status -ne 'passed') {
+                    $writer.WriteElementString('skipped', '')
+                }
+                $writer.WriteEndElement()
+            }
+            if ($suite.status -eq 'failed' -and $suite.assertionResults.Count -eq 0) {
+                $writer.WriteStartElement('testcase')
+                $writer.WriteAttributeString('classname', $suiteName)
+                $writer.WriteAttributeString('name', 'Test suite failed to run')
+                $writer.WriteElementString('error', ($suite.message -replace '\x1B\[[0-?]*[ -/]*[@-~]', ''))
+                $writer.WriteEndElement()
+            }
+            $writer.WriteEndElement()
+        }
+        $writer.WriteEndElement()
+    }
+    finally {
+        $writer.Dispose()
+    }
+}
+
 $build = (Resolve-Path -LiteralPath $BuildDirectory).Path
 $source = Join-Path $build 'source'
 $results = New-RunDirectory $ResultsDirectory
@@ -31,13 +71,21 @@ catch {
 
 try {
     Write-Host 'Running the Obsidian Jest suite.'
+    $obsidian = Join-Path $source 'Rock.JavaScript.Obsidian'
     $jestReport = Join-Path $results 'Obsidian.json'
-    Invoke-Native (Get-Executable 'npm.cmd') @(
-        '--prefix', (Join-Path $source 'Rock.JavaScript.Obsidian'), 'run', 'test', '--',
-        '--ci', '--json', '--outputFile', $jestReport
-    )
-    $jest = Get-Content -LiteralPath $jestReport -Raw | ConvertFrom-Json
-    if (!$jest.success -or $jest.numPassedTests -lt 1) {
+    $jest = $null
+    try {
+        Invoke-Native (Get-Executable 'npm.cmd') @(
+            '--prefix', $obsidian, 'run', 'test', '--', '--ci', '--json', '--outputFile', $jestReport
+        )
+    }
+    finally {
+        if (Test-Path -LiteralPath $jestReport -PathType Leaf) {
+            $jest = Get-Content -LiteralPath $jestReport -Raw | ConvertFrom-Json
+            Write-ObsidianJUnitReport -Jest $jest -Project $obsidian -Path (Join-Path $results 'Obsidian.xml')
+        }
+    }
+    if (!$jest -or !$jest.success -or $jest.numPassedTests -lt 1) {
         throw 'Expected a successful Jest run with passing tests in Obsidian.json.'
     }
 }

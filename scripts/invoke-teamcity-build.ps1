@@ -52,3 +52,11 @@ catch {
     }
     throw
 }
+finally {
+    if (Test-Path -LiteralPath (Join-Path $drop 'test-results/Rock.Tests.trx') -PathType Leaf) {
+        Write-Host "##teamcity[importData type='vstest' path='artifacts/teamcity-drop/test-results/Rock.Tests.trx']"
+    }
+    if (Test-Path -LiteralPath (Join-Path $drop 'test-results/Obsidian.xml') -PathType Leaf) {
+        Write-Host "##teamcity[importData type='junit' path='artifacts/teamcity-drop/test-results/Obsidian.xml']"
+    }
+}

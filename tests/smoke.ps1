@@ -223,6 +223,7 @@ if (!(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $ResultsDirectory) '
 }
 [IO.Directory]::CreateDirectory($ResultsDirectory) | Out-Null
 Set-Content -LiteralPath (Join-Path $ResultsDirectory 'Rock.Tests.trx') -Value 'fixture report'
+Set-Content -LiteralPath (Join-Path $ResultsDirectory 'Obsidian.xml') -Value '<testsuites />'
 if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.' }
 '@ | Set-Content -LiteralPath (Join-Path $fixtureScripts 'invoke-rock-tests.ps1')
     $teamcityScript = Join-Path $fixtureScripts 'invoke-teamcity-build.ps1'
@@ -233,7 +234,11 @@ if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.
     try {
         Set-Content -LiteralPath $env:TEAMCITY_BUILD_PROPERTIES_FILE -Value 'teamcity.build.id=101'
         $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=102&tab=buildLog'
-        & $teamcityScript
+        $messages = @(& $teamcityScript 6>&1 | ForEach-Object { $_.ToString() })
+        if ($messages -notcontains "##teamcity[importData type='vstest' path='artifacts/teamcity-drop/test-results/Rock.Tests.trx']" -or
+            $messages -notcontains "##teamcity[importData type='junit' path='artifacts/teamcity-drop/test-results/Obsidian.xml']") {
+            throw 'The TeamCity job did not request import of both test reports.'
+        }
         $sharedManifest = 'artifacts/teamcity-drop/manifest.json'
         $job = Get-Content -LiteralPath $sharedManifest -Raw | ConvertFrom-Json
         if ($job.BuildId -cne '101' -or $job.RockPath -cne 'rock' -or $job.RockBranch -cne 'master') {
@@ -251,7 +256,13 @@ if ((Split-Path -Leaf $BuildDirectory) -eq '104') { throw 'Fixture test failure.
         Assert-Throws { & $teamcityScript } 'Fixture compilation failed'
         if (Test-Path -LiteralPath 'artifacts/teamcity-drop') { throw 'A failed TeamCity build left a stale handoff.' }
         $env:BUILD_URL = 'https://teamcity.example.com/viewLog.html?buildId=104'
-        Assert-Throws { & $teamcityScript } 'Fixture test failure'
+        $failedBuildMessages = [Collections.Generic.List[string]]::new()
+        Assert-Throws {
+            & $teamcityScript 6>&1 | ForEach-Object { $failedBuildMessages.Add($_.ToString()) }
+        } 'Fixture test failure'
+        if (@($failedBuildMessages -like '##teamcity`[importData*').Count -ne 2) {
+            throw 'The failed TeamCity job did not request import of both test reports.'
+        }
         foreach ($artifact in @($sharedManifest, 'artifacts/teamcity-drop/RockWeb.19.8.1.104.zip', 'artifacts/teamcity-drop/test-results/Rock.Tests.trx')) {
             if (!(Test-Path -LiteralPath $artifact -PathType Leaf)) { throw "The failed test gate lost $artifact." }
         }
